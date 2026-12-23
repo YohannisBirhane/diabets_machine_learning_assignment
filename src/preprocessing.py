@@ -16,11 +16,17 @@ from sklearn.pipeline import Pipeline
 # STEP 1: DOWNLOAD DATASET
 # ==========================================
 
+from pathlib import Path
+
 url = "https://hbiostat.org/data/repo/diabetes.csv"
+_local_raw = Path(__file__).resolve().parent.parent / "data" / "diabetes.csv"
 
-df = pd.read_csv(url)
-
-df.to_csv("data/diabetes.csv", index=False)
+if _local_raw.exists():
+    df = pd.read_csv(_local_raw)
+else:
+    df = pd.read_csv(url)
+    _local_raw.parent.mkdir(parents=True, exist_ok=True)
+    df.to_csv(_local_raw, index=False)
 
 print("Dataset downloaded successfully!")
 print("Dataset shape:", df.shape)
@@ -57,7 +63,7 @@ df = df.dropna(subset=["glyhb"])
 df = df.drop(columns=["bp.2s", "bp.2d"])
 
 # Save prepared dataset
-df.to_csv("data/diabetes_prepared.csv", index=False)
+df.to_csv(_local_raw.parent / "diabetes_prepared.csv", index=False)
 
 print("\nPrepared dataset shape:", df.shape)
 print("\nRemaining missing values:")
@@ -159,3 +165,51 @@ print("Transformed X_test shape:", X_test_transformed.shape)
 
 print("\nTransformed feature names:")
 print(preprocessor.get_feature_names_out())
+
+
+def clean_diabetes_data(raw_df: pd.DataFrame) -> pd.DataFrame:
+    """Drop rows missing target 'glyhb' and drop sparse bp.2s/bp.2d columns."""
+    cleaned = raw_df.dropna(subset=["glyhb"]).copy()
+    cleaned = cleaned.drop(columns=["bp.2s", "bp.2d"], errors="ignore")
+    return cleaned
+
+
+def separate_regression_features_target(cleaned_df: pd.DataFrame):
+    """Separate regression features X and target y ('glyhb')."""
+    X = cleaned_df.drop(columns=["id", "glyhb"], errors="ignore")
+    y = cleaned_df["glyhb"]
+    return X, y
+
+
+def identify_feature_types(X: pd.DataFrame):
+    """Return lists of numerical and categorical column names."""
+    num_cols = X.select_dtypes(include=["number"]).columns.tolist()
+    cat_cols = X.select_dtypes(exclude=["number"]).columns.tolist()
+    return num_cols, cat_cols
+
+
+def split_train_test(X: pd.DataFrame, y: pd.Series, test_size: float = 0.2, random_state: int = 42):
+    """Split features and target into train and test sets."""
+    return train_test_split(X, y, test_size=test_size, random_state=random_state)
+
+
+def build_preprocessor(num_cols, cat_cols) -> ColumnTransformer:
+    """Build a ColumnTransformer for numeric scaling and categorical encoding."""
+    num_pipeline = Pipeline(
+        steps=[
+            ("imputer", SimpleImputer(strategy="median")),
+            ("scaler", StandardScaler()),
+        ]
+    )
+    cat_pipeline = Pipeline(
+        steps=[
+            ("imputer", SimpleImputer(strategy="most_frequent")),
+            ("encoder", OneHotEncoder(handle_unknown="ignore")),
+        ]
+    )
+    return ColumnTransformer(
+        transformers=[
+            ("num", num_pipeline, num_cols),
+            ("cat", cat_pipeline, cat_cols),
+        ]
+    )
