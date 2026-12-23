@@ -19,10 +19,11 @@ from sklearn.tree import DecisionTreeRegressor
 
 from xgboost import XGBRegressor
 from catboost import CatBoostRegressor
-from sklearn.ensemble import AdaBoostRegressor, GradientBoostingRegressor
+from sklearn.ensemble import AdaBoostRegressor, ExtraTreesRegressor, GradientBoostingRegressor
 from sklearn.svm import SVR
 
-from preprocessing import (
+from src.config import PROJECT_ROOT
+from src.preprocessing import (
     X_train_transformed,
     X_test_transformed,
     y_train,
@@ -384,8 +385,9 @@ print("\nCATBOOST FEATURE IMPORTANCE")
 print(importance_df)
 
 # Save results
+(PROJECT_ROOT / "results").mkdir(parents=True, exist_ok=True)
 importance_df.to_csv(
-    "results/catboost_feature_importance.csv",
+    PROJECT_ROOT / "results" / "catboost_feature_importance.csv",
     index=False
 )
 
@@ -403,7 +405,7 @@ plt.title("Top 10 Features for GlyHb Prediction")
 plt.gca().invert_yaxis()
 plt.tight_layout()
 
-plt.savefig("results/catboost_feature_importance.png")
+plt.savefig(PROJECT_ROOT / "results" / "catboost_feature_importance.png")
 plt.show()
 
 print("\nFeature importance analysis completed!")
@@ -412,16 +414,65 @@ print("\nFeature importance analysis completed!")
 
 
 
-# Save the best regression model
-joblib.dump(
-    models["CatBoost"],
-    "models/best_regression_model.pkl"
-)
+if __name__ == "__main__":
+    # Save the best regression model
+    (PROJECT_ROOT / "models").mkdir(parents=True, exist_ok=True)
+    joblib.dump(
+        models["CatBoost"],
+        PROJECT_ROOT / "models" / "best_regression_model.pkl"
+    )
 
-# Save regression preprocessor
-joblib.dump(
-    preprocessor,
-    "models/regression_preprocessor.pkl"
-)
+    # Save regression preprocessor
+    joblib.dump(
+        preprocessor,
+        PROJECT_ROOT / "models" / "regression_preprocessor.pkl"
+    )
 
 print("Regression model saved successfully!")
+
+
+def get_regression_models(random_state: int = 42) -> dict:
+    """Return a dictionary of regression models to train."""
+    return {
+        "LinearRegression": LinearRegression(),
+        "Ridge": Ridge(random_state=random_state),
+        "Lasso": Lasso(random_state=random_state),
+        "DecisionTree": DecisionTreeRegressor(random_state=random_state),
+        "RandomForest": RandomForestRegressor(random_state=random_state),
+        "ExtraTrees": ExtraTreesRegressor(random_state=random_state),
+        "AdaBoost": AdaBoostRegressor(random_state=random_state),
+        "GradientBoosting": GradientBoostingRegressor(random_state=random_state),
+        "SVR": SVR(),
+    }
+
+
+def train_regression_models(X_train_data, y_train_data, preprocessor_obj, models: dict = None) -> dict:
+    """Fit a Pipeline(preprocessor, model) for each regression model."""
+    from sklearn.base import clone
+    from sklearn.pipeline import Pipeline
+
+    if models is None:
+        models = get_regression_models()
+    trained = {}
+    for name, reg in models.items():
+        pipe = Pipeline(
+            steps=[
+                ("preprocessor", clone(preprocessor_obj)),
+                ("model", clone(reg)),
+            ]
+        )
+        pipe.fit(X_train_data, y_train_data)
+        trained[name] = pipe
+    return trained
+
+
+def evaluate_regression_model(model, X_test_data, y_test_data) -> dict:
+    """Evaluate a fitted regression model and return MAE, MSE, RMSE, and R2."""
+    preds = model.predict(X_test_data)
+    mse = float(mean_squared_error(y_test_data, preds))
+    return {
+        "MAE": float(mean_absolute_error(y_test_data, preds)),
+        "MSE": mse,
+        "RMSE": float(mse ** 0.5),
+        "R2": float(r2_score(y_test_data, preds)),
+    }
