@@ -1,0 +1,22 @@
+
+# Data manipulation
+pandas
+numpy
+
+# Data visualization
+matplotlib
+seaborn
+
+# Machine Learning
+scikit-learn
+
+# Advanced Machine Learning
+xgboost
+catboost
+
+# Jupyter Notebook
+jupyter
+ipykernel
+
+# Model saving
+joblib
